@@ -20,7 +20,7 @@
 #define CNY4 1
 
 // --- CONSTANTES DEL SISTEMA ---
-#define UMBRAL_DISTANCIA 20 
+#define UMBRAL_DISTANCIA 20           //Original: 20 
 #define VELOCIDAD 120
 #define VEL_CORRECCION 60  
 #define VEL_GIRO 100 
@@ -93,7 +93,12 @@ void loop() {
   switch (estadoActual) {
     
     case 0:
+      /*
       esperarComandoBluetooth();
+      */
+      metaX = 4;
+      metaY = 4;
+      estadoActual = 1;
       break;
 
     case 1:
@@ -257,12 +262,12 @@ void ejecutarDecisionExploracionTremaux(){
   bool izqLibre = !hayPared(posX, posY, dirIzq);
 
   // PRIORIDAD 1: Ir por caminos libres que NUNCA hemos pisado antes
-  if (derLibre && !recorrido1Vez(dirDer)){
+  if (frenteLibre && !recorrido1Vez(dirFrente)){ 
+      marcarRecorrido1Vez(dirFrente);
+  }
+  else if (derLibre && !recorrido1Vez(dirDer)){
       girarCoche(90);
       marcarRecorrido1Vez(dirDer);
-  }
-  else if (frenteLibre && !recorrido1Vez(dirFrente)){ 
-      marcarRecorrido1Vez(dirFrente);
   }
   else if (izqLibre && !recorrido1Vez(dirIzq)){
       girarCoche(-90);
@@ -270,12 +275,12 @@ void ejecutarDecisionExploracionTremaux(){
   }
   
   // PRIORIDAD 2: Ir por caminos que hemos pisado UNA SOLA VEZ
+  else if (frenteLibre && !recorrido2Veces(dirFrente)){ 
+      marcarRecorrido2Veces(dirFrente);
+  }
   else if (derLibre && !recorrido2Veces(dirDer)){
       girarCoche(90);
       marcarRecorrido2Veces(dirDer);
-  }
-  else if (frenteLibre && !recorrido2Veces(dirFrente)){ 
-      marcarRecorrido2Veces(dirFrente);
   }
   else if (izqLibre && !recorrido2Veces(dirIzq)){
       girarCoche(-90);
@@ -445,8 +450,11 @@ void girarCoche(int grados) {
 }
 
 void mover(int velIzq, int velDer) {
-  digitalWrite(AIN, velIzq >= 0 ? HIGH : LOW); analogWrite(APWM, abs(velIzq));
-  digitalWrite(BIN, velDer >= 0 ? HIGH : LOW); analogWrite(BPWM, abs(velDer));
+  digitalWrite(AIN, velIzq >= 0 ? LOW : HIGH);
+  analogWrite(APWM, abs(velIzq));
+
+  digitalWrite(BIN, velDer >= 0 ? LOW : HIGH);
+  analogWrite(BPWM, abs(velDer));
 }
 
 void pararMotores() { analogWrite(APWM, 0); analogWrite(BPWM, 0); }
