@@ -39,14 +39,14 @@ struct PuntoConfig {
 
 // Calibración manual
 //                    { x ,      y ,    z , base, hombro, codo, muñecaV, muñecaR }
-PuntoConfig bloque1 = { 180, 100, 20,  0,  0,  0,  0,  0 };
-PuntoConfig bloque2 = { 220, -30, 20,  0,  0,  0,  0,  0 };
-PuntoConfig bloque3 = { 150, 0, 0,  0,  0,  0,  0,  0 };
-PuntoConfig tolva   = { 100, 170, 50,  0,  0,  0,  0,  0 };
+PuntoConfig bloque1 = { -137, 125, 40,  0,  0,  0,  0,  0 };
+PuntoConfig bloque2 = { -164, 61, 35,  0,  0,  0,  0,  5 };
+PuntoConfig bloque3 = { -185, -10, 40,  0,  0,  0,  0,  35 };
+PuntoConfig tolva   = { -118, -36, 70,  0,  0,  0,  0,  45 };
 
 const int PINZA_ABIERTA = 73;
 const int PINZA_CERRADA = 10;
-const int OFFSET_BAJADA_HOMBRO = 20;
+const int OFFSET_BAJADA_HOMBRO = -20;
 
 // Valores actuales que tendrán los motores para guardar sus estados
 int actualM1, actualM2, actualM3, actualM4, actualM5, actualM6; 
@@ -87,7 +87,7 @@ void setup() {
 
   calibrarSensorColor();
 
-  Serial.println("Escriba un comando (B1, B2, TOLVA, COGER, SOLTAR):");
+  Serial.println("Escriba un comando (B1, B2, B3, COGER, SOLTAR):");
 }
 
 
@@ -102,9 +102,10 @@ void loop() {
 
     if (comando == "B1")          { irPuntoInversa(bloque1); comandoValido = true; }
     else if (comando == "B2")     { irPuntoInversa(bloque2); comandoValido = true; }
+    else if (comando == "B3")     { irPuntoInversa(bloque3); comandoValido = true; }
     else if (comando == "TOLVA")  { irPuntoInversa(tolva); comandoValido = true; }
-    else if (comando == "COGER")  { cogerDirecta(); comandoValido = true; }
-    else if (comando == "SOLTAR") { soltarDirecta(); comandoValido = true; }
+    else if (comando == "COGER")  { cogerDirecta(); comandoValido = true; } Braccio.ServoMovement(20, 0, 40, 180, 170, 0, PINZA_ABIERTA); }
+    else if (comando == "SOLTAR") { soltarDirecta(); comandoValido = true; } Braccio.ServoMovement(20, 0, 40, 180, 170, 0, PINZA_ABIERTA);}
     
     if (comandoValido) {
       penultimoComando = ultimoComando;
