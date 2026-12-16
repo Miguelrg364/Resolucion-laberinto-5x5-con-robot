@@ -53,7 +53,7 @@ const int PINZA_CERRADA = 10;
 const int OFFSET_BAJADA_HOMBRO = -20;
 
 // Valores actuales inicializados a una posición segura
-int actualM1 = 90, actualM2 = 45, actualM3 = 180, actualM4 = 180, actualM5 = 90, actualM6 = PINZA_ABIERTA; 
+int actualM1 , actualM2 , actualM3 , actualM4 , actualM5 , actualM6 ; 
 
 String penultimoComando = "";
 String ultimoComando = "";
