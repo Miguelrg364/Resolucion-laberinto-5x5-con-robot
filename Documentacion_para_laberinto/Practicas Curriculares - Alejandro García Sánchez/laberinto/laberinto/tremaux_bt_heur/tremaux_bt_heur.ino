@@ -20,7 +20,7 @@
 #define CNY4 1
 
 // --- CONSTANTES DEL SISTEMA ---
-#define UMBRAL_DISTANCIA 20           //Original: 20 
+#define UMBRAL_DISTANCIA 20           
 #define VELOCIDAD 120
 #define VEL_CORRECCION 60  
 #define VEL_GIRO 100 
@@ -49,7 +49,7 @@ int8_t metaY = 0;
 // FASES DEL ROBOT:
 // 0 = Esperando coordenadas por Bluetooth
 // 1 = Explorando hacia meta desconocida (Mano derecha)   CAMBIAR MANO DERECHA POR EL ALGORITMO DE TRÉMAUX
-// 2 = Regresando al inicio [0,0] (Flood Fill)            CAMBIAR FLOOD FILL POR ALGORITMO A*
+// 2 = Regresando al inicio [0,0] (Flood Fill)            
 // 3 = Speedrun hacia meta conocida (Flood Fill)
 uint8_t estadoActual = 0; 
 
@@ -163,14 +163,13 @@ void esperarComandoBluetooth() {
 
         // Si la distancia a nosotros NO es 255, ¡existe un camino seguro!
         if (distancias[posX][posY] < 255) {
-          pitar(1000, 150); delay(100); pitar(1800, 300);
           estadoActual = 3; // ¡Speedrun directo a la frontera!
         } 
         // Si el agua no llega, es una coordenada profunda y aislada
         else {
-          pitar(1000, 150); delay(100); pitar(1800, 300);
           estadoActual = 1; // ¡A explorar a ciegas!
         }
+        pitar(1000, 150); delay(100); pitar(1800, 300);
       }
     }
   }
@@ -278,6 +277,15 @@ void ejecutarDecisionExploracionTremaux(){
   int8_t frenteHeur = heuristica(obtenerVecinoX(dirFrente), obtenerVecinoY(dirFrente));
   int8_t derHeur = heuristica(obtenerVecinoX(dirDer), obtenerVecinoY(dirDer));
   int8_t izqHeur = heuristica(obtenerVecinoX(dirIzq), obtenerVecinoY(dirIzq));
+
+  //Si hemos llegado a una casilla ya visitada, cerramos el ciclo y volvemos hacia atrás
+  if(recorrido1Vez(dirDetras) && !recorrido2Veces(dirDetras)){
+    if(recorrido1Vez(dirFrente) || recorrido1Vez(dirDer) || recorrido1Vez(dirIzq)){
+        girarCoche(180);
+        marcarRecorrido2Veces(dirDetras);
+        return;
+    }
+  }
   
   // PRIORIDAD 1: Ir por caminos libres que NUNCA hemos pisado antes
   if((frenteLibre && !recorrido1Vez(dirFrente)) || (derLibre && !recorrido1Vez(dirDer)) || (izqLibre && !recorrido1Vez(dirIzq))){
@@ -496,10 +504,10 @@ void girarCoche(int grados) {
 
 void mover(int velIzq, int velDer) {
   digitalWrite(AIN, velIzq >= 0 ? LOW : HIGH);
-  analogWrite(APWM, abs(velIzq));
+  analogWrite(APWM, velIzq >= 0 ? velIzq : -velIzq);
 
   digitalWrite(BIN, velDer >= 0 ? LOW : HIGH);
-  analogWrite(BPWM, abs(velDer));
+  analogWrite(BPWM, velDer >= 0 ? velDer : -velDer);
 }
 
 void pararMotores() { analogWrite(APWM, 0); analogWrite(BPWM, 0); }
@@ -520,7 +528,7 @@ long leerUltrasonido() {
   digitalWrite(TRIG, LOW);
   long duracion = pulseIn(ECHO, HIGH, 20000); 
   if (duracion == 0) return 999; 
-  return (duracion/2)/29.2; 
+  return (duracion/58.4); 
 }
 
 void escanearYMapear() {
