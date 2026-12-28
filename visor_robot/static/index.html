@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visor del laberinto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --banco:#E3E7EB;        /* mesa de trabajo, aluminio */
+  --banco-2:#D5DBE1;
+  --tapete:#FBFBF8;       /* superficie blanca del laberinto */
+  --cinta:#24272C;        /* cinta negra / paredes */
+  --cinta-suave:#C7CCD2;
+  --tinta:#1D2127;
+  --tinta-2:#5B6470;
+  --tinta-3:#8A929C;
+  --explorada:#D3E1FF;
+  --cobalto:#2450D8;
+  --robot:#00878F;        /* verde Arduino */
+  --robot-claro:#BFE6E8;
+  --vuelta:#D93A74;       /* camino de regreso */
+  --meta:#E9A800;
+  --error:#C2361B;
+  --ok:#1E8E4E;
+  --radio-l:14px; --radio-s:8px;
+  --sombra:0 1px 0 rgba(255,255,255,.7) inset, 0 10px 30px -18px rgba(25,35,50,.45);
+  --fuente:"Archivo", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono:"JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:var(--fuente); color:var(--tinta); background:var(--banco);
+  background-image:
+    radial-gradient(circle at 1px 1px, rgba(40,50,60,.09) 1px, transparent 1.4px);
+  background-size:18px 18px;
+  font-size:15px; line-height:1.45; -webkit-font-smoothing:antialiased;
+}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--cobalto);outline-offset:2px;border-radius:6px}
+
+/* ------------------------------------------------------------- barra */
+.barra{
+  display:flex;align-items:center;gap:20px;flex-wrap:wrap;
+  padding:14px 28px;border-bottom:1px solid var(--banco-2);
+  background:rgba(227,231,235,.85);backdrop-filter:blur(6px);position:sticky;top:0;z-index:5;
+}
+.marca{display:flex;align-items:baseline;gap:12px;margin-right:auto}
+.marca h1{
+  margin:0;font-size:22px;font-weight:800;font-stretch:118%;letter-spacing:-.01em;line-height:1;
+}
+.marca span{color:var(--tinta-2);font-size:14px;font-stretch:90%}
+.conexion{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.segmentos{display:inline-flex;background:var(--banco-2);border-radius:999px;padding:3px}
+.segmentos button{
+  border:0;background:transparent;padding:7px 14px;border-radius:999px;cursor:pointer;
+  font-size:14px;font-weight:600;color:var(--tinta-2);font-stretch:95%;
+}
+.segmentos button[aria-pressed="true"]{background:var(--tapete);color:var(--tinta);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+select,.campo{
+  background:var(--tapete);border:1px solid #C3CAD2;border-radius:var(--radio-s);
+  padding:7px 10px;font-size:14px;min-width:0;
+}
+.btn{
+  border:1px solid #BFC6CF;background:var(--tapete);border-radius:var(--radio-s);
+  padding:8px 14px;font-weight:600;font-size:14px;cursor:pointer;white-space:nowrap;
+  transition:background .15s, transform .05s;
+}
+.btn:hover{background:#fff}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primario{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+.btn.primario:hover{background:#000}
+.btn.robot{background:var(--robot);border-color:var(--robot);color:#fff}
+.btn.robot:hover{background:#006c73}
+.estado-conexion{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--tinta-2);max-width:340px}
+.led{width:10px;height:10px;border-radius:50%;background:var(--tinta-3);flex:none;box-shadow:0 0 0 3px rgba(0,0,0,.06)}
+.led.conectado{background:var(--ok);box-shadow:0 0 0 3px rgba(30,142,78,.18)}
+.led.conectando{background:var(--meta)}
+.led.error{background:var(--error);box-shadow:0 0 0 3px rgba(194,54,27,.18)}
+
+/* ------------------------------------------------------------ rejilla */
+.principal{
+  display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:24px;
+  padding:24px 28px 28px;max-width:1500px;margin:0 auto;
+}
+.columna{display:flex;flex-direction:column;gap:16px;min-width:0}
+.columna:first-child{position:sticky;top:88px;align-self:start}
+
+/* ------------------------------------------------------------- tablero */
+.zona-tablero{
+  background:linear-gradient(#EEF1F4,#E8ECF0);border:1px solid #D0D6DC;border-radius:22px;
+  padding:18px 18px 14px;box-shadow:var(--sombra);
+}
+#tablero{width:100%;height:auto;display:block;max-height:calc(100vh - 230px);margin:0 auto}
+.leyenda{display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:center;padding:10px 4px 2px;font-size:13px;color:var(--tinta-2)}
+.leyenda i{display:inline-block;width:16px;height:16px;border-radius:4px;vertical-align:-3px;margin-right:6px;border:1px solid rgba(0,0,0,.12)}
+.l-explorada{background:var(--explorada)}
+.l-descubierta{background:repeating-linear-gradient(135deg,#fff 0 3px,#9FB5EE 3px 4.5px)}
+.l-oculta{background:var(--tapete)}
+.l-pared{background:var(--cinta)}
+.l-ida{background:var(--robot)}
+.l-vuelta{background:var(--vuelta)}
+
+.herramientas-sim{
+  display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:12px;
+  padding:12px 14px;border-radius:var(--radio-l);background:rgba(255,255,255,.55);border:1px dashed #B8C1CB;
+  font-size:14px;
+}
+.herramientas-sim[hidden]{display:none}
+.herramientas-sim label{display:flex;align-items:center;gap:8px;color:var(--tinta-2)}
+.herramientas-sim strong{font-weight:700;color:var(--tinta);margin-right:4px}
+input[type=range]{accent-color:var(--robot);width:120px}
+input[type=checkbox]{accent-color:var(--robot);width:16px;height:16px}
+
+/* --------------------------------------------------------------- tarjetas */
+.tarjeta{
+  background:var(--tapete);border:1px solid #D3D9DF;border-radius:var(--radio-l);
+  padding:18px 18px 16px;box-shadow:var(--sombra);
+}
+.tarjeta h2{margin:0 0 12px;font-size:16px;font-weight:750;font-stretch:110%;letter-spacing:-.005em}
+.tarjeta p{margin:0}
+.nota{color:var(--tinta-2);font-size:13.5px}
+
+/* estado de la misión: es una secuencia real, así que va numerada */
+.hitos{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:2px}
+.hitos li{display:grid;grid-template-columns:26px 1fr;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;color:var(--tinta-3)}
+.hitos .n{
+  width:24px;height:24px;border-radius:50%;display:grid;place-items:center;
+  font-size:12px;font-weight:700;border:1.5px solid currentColor;
+}
+.hitos li.hecho{color:var(--tinta-2)}
+.hitos li.hecho .n{background:var(--tinta-2);border-color:var(--tinta-2);color:#fff}
+.hitos li.actual{background:#EEF3FF;color:var(--tinta);font-weight:650}
+.hitos li.actual .n{background:var(--cobalto);border-color:var(--cobalto);color:#fff;box-shadow:0 0 0 4px rgba(36,80,216,.15)}
+.hitos li.actual.vuelta{background:#FCEAF1}
+.hitos li.actual.vuelta .n{background:var(--vuelta);border-color:var(--vuelta);box-shadow:0 0 0 4px rgba(217,58,116,.15)}
+.hitos small{display:block;font-weight:400;color:var(--tinta-2);font-size:12.5px}
+
+.cifras{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.cifra{background:#F1F3F5;border-radius:10px;padding:9px 10px 8px}
+.cifra b{display:block;font-size:22px;font-weight:800;font-stretch:85%;font-variant-numeric:tabular-nums;line-height:1.1}
+.cifra span{font-size:12px;color:var(--tinta-2)}
+.cifra b small{font-size:13px;font-weight:600;color:var(--tinta-3)}
+
+/* señal de inicio */
+.pasos-brazo{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.pasos-brazo li{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;padding:10px 12px;border:1px solid #E1E5EA;border-radius:11px}
+.pasos-brazo li.listo{border-color:#BFE3CB;background:#F2FAF5}
+.pasos-brazo li.listo .titulo::after{content:"  ✓";color:var(--ok);font-weight:800}
+.pasos-brazo .titulo{font-weight:650;font-size:14.5px}
+.pasos-brazo small{display:block;color:var(--tinta-2);font-size:12.5px;font-weight:400}
+.pregunta{
+  margin-top:12px;border-radius:12px;padding:14px;background:#FFF8E1;border:1px solid #F1D98A;
+  display:grid;gap:10px;animation:aparece .25s ease-out;
+}
+.pregunta[hidden]{display:none}
+.pregunta .fila{display:flex;align-items:center;gap:12px}
+.muestra{width:34px;height:34px;border-radius:9px;border:2px solid rgba(0,0,0,.15);flex:none}
+.pregunta .botones{display:flex;gap:8px;flex-wrap:wrap}
+.colores{display:flex;gap:14px;margin-top:12px;font-size:13px;color:var(--tinta-2);flex-wrap:wrap}
+.colores span{display:inline-flex;align-items:center;gap:6px}
+.colores i{width:12px;height:12px;border-radius:3px;border:1px solid rgba(0,0,0,.2)}
+.aviso-calibracion{
+  border-radius:12px;padding:14px;background:#EAF6F7;border:1px solid #A7D8DB;
+  display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px;
+}
+.aviso-calibracion[hidden]{display:none}
+.meta-directa{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.meta-directa label{font-size:14px;color:var(--tinta-2);display:flex;align-items:center;gap:6px}
+.meta-directa select{width:64px}
+
+/* consola */
+.consola{display:flex;flex-direction:column;min-height:280px;flex:1}
+.consola-cab{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.consola-cab h2{margin:0}
+.consola-cab label{font-size:13px;color:var(--tinta-2);display:flex;align-items:center;gap:6px}
+#registro{
+  flex:1;min-height:200px;max-height:420px;overflow:auto;background:#1F2328;color:#D9DEE4;border-radius:10px;
+  font-family:var(--mono);font-size:12.5px;line-height:1.55;padding:10px 0;
+}
+#registro .e{display:grid;grid-template-columns:62px 16px 1fr;gap:6px;padding:0 12px}
+#registro .e:hover{background:rgba(255,255,255,.04)}
+#registro .h{color:#6E7781}
+#registro .d{color:#6E7781}
+#registro .rx .d{color:#8B96A3}
+#registro .tx{color:#7FDCE1}
+#registro .tx .d{color:#7FDCE1}
+#registro .sis{color:#F2C14E}
+#registro .sis .d{color:#F2C14E}
+#registro .ev .l{color:#fff;font-weight:600}
+#registro .desc{color:#8FA3BF;font-family:var(--fuente);font-size:12.5px;margin-left:8px}
+#registro.sin-ascii .ascii{display:none}
+#registro .l{white-space:pre-wrap;word-break:break-word}
+.vacio-registro{color:#8A929C;padding:6px 12px;font-family:var(--fuente)}
+.enviar{display:flex;gap:8px;margin-top:10px}
+.enviar .campo{flex:1;font-family:var(--mono);font-size:13px}
+.rapidos{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.rapidos button{font-family:var(--mono);font-size:12.5px;padding:5px 9px}
+
+/* avisos */
+#avisos{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);display:grid;gap:8px;z-index:20;width:min(520px,calc(100% - 32px))}
+.toast{
+  background:var(--tinta);color:#fff;border-radius:12px;padding:12px 16px;font-size:14.5px;
+  box-shadow:0 14px 34px -12px rgba(0,0,0,.5);display:flex;gap:10px;align-items:center;
+  animation:aparece .25s ease-out;
+}
+.toast.err{background:var(--error)}
+.toast i{width:10px;height:10px;border-radius:50%;flex:none;background:var(--robot-claro)}
+.toast.meta i{background:var(--meta)}
+.toast.vuelta i{background:#F7A9C6}
+@keyframes aparece{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+/* ---------------------------------------------------------- svg tablero */
+.celda{transition:fill .5s ease}
+.celda.elegible{cursor:pointer}
+.celda.elegible:hover{fill:#FFF3CC}
+.robot-g{transition:transform .9s cubic-bezier(.45,.05,.25,1)}
+.onda{fill:none;stroke:var(--cobalto);stroke-width:3;animation:onda 1s ease-out forwards}
+@keyframes onda{from{r:6;opacity:.8}to{r:58;opacity:0}}
+.camino{transition:stroke-dashoffset 1.6s ease-in-out}
+.camino-pts{opacity:0;transition:opacity .4s 1.5s}
+.camino-pts.ver{opacity:1}
+.meta-pend{animation:latido 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes latido{50%{opacity:.35}}
+
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
+}
+@media (max-width:1100px){
+  .principal{grid-template-columns:1fr;padding:16px}
+  .columna:first-child{position:static}
+  .barra{position:static}
+  #tablero{max-height:none}
+  .barra{padding:12px 16px}
+}
+@media (max-width:520px){
+  .cifras{grid-template-columns:repeat(2,1fr)}
+  .marca span{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="barra">
+  <div class="marca">
+    <h1>Visor del laberinto</h1>
+    <span>Robot explorador 5×5</span>
+  </div>
+  <div class="conexion">
+    <div class="segmentos" role="group" aria-label="Qué hay conectado al PC">
+      <button data-modo="simulador" aria-pressed="true">Simulador</button>
+      <button data-modo="brazo" aria-pressed="false">Brazo por USB</button>
+      <button data-modo="robot" aria-pressed="false">Robot directo</button>
+    </div>
+    <span id="selector-puerto" style="display:none">
+      <select id="puerto" aria-label="Puerto serie"></select>
+      <button class="btn" id="recargar-puertos" title="Buscar puertos otra vez" aria-label="Buscar puertos otra vez">↻</button>
+      <button class="btn primario" id="conectar">Conectar</button>
+    </span>
+    <div class="estado-conexion" aria-live="polite"><span class="led" id="led"></span><span id="txt-conexion">Sin conexión</span></div>
+  </div>
+</header>
+
+<main class="principal">
+  <section class="columna" aria-label="Tablero">
+    <div class="zona-tablero">
+      <svg id="tablero" viewBox="0 0 660 660" role="img" aria-label="Laberinto 5 por 5 con la posición del robot">
+        <defs>
+          <pattern id="rayado" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="9" height="9" fill="#fff"/>
+            <rect width="2.4" height="9" fill="#A9BDF0"/>
+          </pattern>
+          <filter id="sombra-tapete" x="-10%" y="-10%" width="120%" height="120%">
+            <feDropShadow dx="0" dy="6" stdDeviation="9" flood-color="#2B3540" flood-opacity=".18"/>
+          </filter>
+          <filter id="sombra-robot" x="-50%" y="-50%" width="200%" height="200%">
+            <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#00363A" flood-opacity=".35"/>
+          </filter>
+        </defs>
+        <g id="ejes"></g>
+        <rect x="52" y="52" width="556" height="556" rx="16" fill="var(--tapete)" filter="url(#sombra-tapete)"/>
+        <g id="c-celdas"></g>
+        <g id="c-cinta"></g>
+        <g id="c-real"></g>
+        <g id="c-paredes"></g>
+        <g id="c-recorrido"></g>
+        <g id="c-camino"></g>
+        <g id="c-marcas"></g>
+        <g id="c-ondas"></g>
+        <g id="c-robot"></g>
+      </svg>
+      <div class="leyenda" aria-hidden="true">
+        <span><i class="l-explorada"></i>Explorada</span>
+        <span><i class="l-descubierta"></i>Descubierta</span>
+        <span><i class="l-oculta"></i>Sin descubrir</span>
+        <span><i class="l-pared"></i>Pared</span>
+        <span><i class="l-ida"></i>Recorrido de ida</span>
+        <span><i class="l-vuelta"></i>Camino de vuelta</span>
+      </div>
+      <div class="herramientas-sim" id="herramientas-sim" hidden>
+        <strong>Simulador</strong>
+        <label>Velocidad <input type="range" id="velocidad" min="0.5" max="8" step="0.5" value="1"><output id="vel-txt">1×</output></label>
+        <label>El sensor leerá
+          <select id="color-sim">
+            <option value="">Al azar</option>
+            <option value="ROJO">Rojo</option>
+            <option value="NEGRO">Negro</option>
+            <option value="BLANCO">Blanco</option>
+            <option value="NINGUNO">Ningún color</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="ver-real"> Ver laberinto real</label>
+        <button class="btn" id="nuevo-lab">Nuevo laberinto</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="columna" aria-label="Control y estado">
+    <section class="tarjeta" aria-labelledby="t-mision">
+      <h2 id="t-mision">Misión</h2>
+      <ol class="hitos" id="hitos">
+        <li data-h="esperando"><span class="n">1</span><div>Esperando la señal de inicio<small id="h1-sub">El robot está en (0,0) mirando al norte</small></div></li>
+        <li data-h="mision"><span class="n">2</span><div>Buscando la meta<small id="h2-sub"></small></div></li>
+        <li data-h="meta"><span class="n">3</span><div>Meta alcanzada<small id="h3-sub"></small></div></li>
+        <li data-h="regresando" class="vuelta"><span class="n">4</span><div>Volviendo al inicio<small id="h4-sub"></small></div></li>
+        <li data-h="en_inicio"><span class="n">5</span><div>De vuelta en (0,0)<small id="h5-sub"></small></div></li>
+      </ol>
+      <div class="cifras">
+        <div class="cifra"><b id="n-exploradas">0<small>/25</small></b><span>Exploradas</span></div>
+        <div class="cifra"><b id="n-descubiertas">0</b><span>Descubiertas</span></div>
+        <div class="cifra"><b id="n-pasos">0</b><span>Pasos</span></div>
+        <div class="cifra"><b id="n-tiempo">0:00</b><span>Tiempo</span></div>
+      </div>
+    </section>
+
+    <section class="tarjeta" aria-labelledby="t-inicio">
+      <h2 id="t-inicio">Señal de inicio</h2>
+
+      <div class="aviso-calibracion" id="aviso-calibracion" hidden>
+        <p id="txt-calibracion"></p>
+        <button class="btn robot" data-enviar="">Pulsar Enter</button>
+      </div>
+
+      <div id="inicio-brazo">
+        <ol class="pasos-brazo">
+          <li id="p-tolva"><div><span class="titulo">Llevar el brazo a la tolva</span><small>Envía TOLVA</small></div><button class="btn" data-enviar="TOLVA">TOLVA</button></li>
+          <li id="p-soltar"><div><span class="titulo">Soltar el bloque y leer su color</span><small>Envía SOLTAR; el brazo lee el sensor</small></div><button class="btn" data-enviar="SOLTAR">SOLTAR</button></li>
+          <li id="p-confirmar"><div><span class="titulo">Confirmar y mandar la meta al robot</span><small id="sub-confirmar">Aparece cuando el brazo lee el color</small></div></li>
+        </ol>
+        <div class="pregunta" id="pregunta" hidden>
+          <div class="fila"><span class="muestra" id="muestra"></span><p id="txt-pregunta"></p></div>
+          <div class="botones">
+            <button class="btn robot" data-enviar="S">Enviar meta al robot</button>
+            <button class="btn" data-enviar="N">Leer otra vez</button>
+          </div>
+        </div>
+        <div class="colores" aria-label="Meta según el color">
+          <span><i style="background:#D33A2C"></i>Rojo: (0,4)</span>
+          <span><i style="background:#24272C"></i>Negro: (4,0)</span>
+          <span><i style="background:#fff"></i>Blanco: (4,4)</span>
+        </div>
+      </div>
+
+      <div id="inicio-robot" hidden>
+        <p class="nota" style="margin-bottom:12px">Haz clic en una casilla del tablero o elige las coordenadas. Se envía al robot la cadena <code>x,y</code> que espera.</p>
+        <div class="meta-directa">
+          <label>x <select id="meta-x"></select></label>
+          <label>y <select id="meta-y"></select></label>
+          <button class="btn robot" id="enviar-meta">Enviar señal de inicio</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="tarjeta consola" aria-labelledby="t-consola">
+      <div class="consola-cab">
+        <h2 id="t-consola">Monitor serie</h2>
+        <label><input type="checkbox" id="ver-ascii"> Tablero de texto del brazo</label>
+      </div>
+      <div id="registro" class="sin-ascii" role="log" aria-live="off"></div>
+      <form class="enviar" id="form-enviar">
+        <input class="campo" id="linea" autocomplete="off" placeholder="Escribe un comando (vacío = Enter)" maxlength="40" aria-label="Comando para enviar">
+        <button class="btn primario" type="submit">Enviar</button>
+      </form>
+      <div class="rapidos" id="rapidos">
+        <button class="btn" data-enviar="B1">B1</button>
+        <button class="btn" data-enviar="B2">B2</button>
+        <button class="btn" data-enviar="B3">B3</button>
+        <button class="btn" data-enviar="COGER">COGER</button>
+        <button class="btn" data-enviar="TOLVA">TOLVA</button>
+        <button class="btn" data-enviar="SOLTAR">SOLTAR</button>
+      </div>
+      <button class="btn" id="reiniciar-vista" style="margin-top:12px;align-self:flex-start">Borrar el mapa de la pantalla</button>
+    </section>
+  </aside>
+</main>
+
+<div id="avisos" aria-live="polite"></div>
+
+<script>
+(() => {
+"use strict";
+const TAM = 5, CEL = 110, M = 55;           // tamaño de casilla y margen del tablero
+const NS = "http://www.w3.org/2000/svg";
+const DX = [0, 1, 0, -1], DY = [1, 0, -1, 0];
+const MASK = [1, 2, 4, 8];
+const DIRS = ["norte", "este", "sur", "oeste"];
+const COLOR_HEX = {ROJO:"#D33A2C", NEGRO:"#24272C", BLANCO:"#FFFFFF", NINGUNO:"repeating-linear-gradient(45deg,#ddd 0 4px,#fff 4px 8px)"};
+
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, padre) => {
+  const n = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (padre) padre.appendChild(n);
+  return n;
+};
+const cx = x => M + x * CEL + CEL / 2;
+const cy = y => M + (TAM - 1 - y) * CEL + CEL / 2;
+
+let estado = null, conexion = null, recibidoEn = 0;
+let anguloRobot = 0, caminoPintado = "", realVisible = false, paredesReales = null;
+let ultimoComando = "";
+let modoUI = "simulador";
+
+/* ------------------------------------------------------------ tablero */
+function dibujarFijo() {
+  const ejes = $("#ejes");
+  for (let i = 0; i < TAM; i++) {
+    const t = el("text", {x: cx(i), y: 640, "text-anchor": "middle", "font-size": 15, fill: "#6B7480", "font-weight": 600}, ejes);
+    t.textContent = i;
+    const u = el("text", {x: 28, y: cy(i) + 5, "text-anchor": "middle", "font-size": 15, fill: "#6B7480", "font-weight": 600}, ejes);
+    u.textContent = i;
+  }
+  const n = el("text", {x: 330, y: 30, "text-anchor": "middle", "font-size": 14, fill: "#6B7480", "font-weight": 700}, ejes);
+  n.textContent = "N ↑";
+  // celdas
+  const g = $("#c-celdas");
+  for (let x = 0; x < TAM; x++) for (let y = 0; y < TAM; y++) {
+    const r = el("rect", {x: M + x * CEL + 4, y: M + (TAM - 1 - y) * CEL + 4, width: CEL - 8, height: CEL - 8, rx: 10,
+      fill: "transparent", class: "celda", id: `c-${x}-${y}`, "data-x": x, "data-y": y}, g);
+    r.addEventListener("click", () => elegirMeta(x, y));
+  }
+  // cinta negra del siguelíneas: líneas entre centros y cruces
+  const c = $("#c-cinta");
+  for (let i = 0; i < TAM; i++) {
+    el("line", {x1: cx(0), y1: cy(i), x2: cx(TAM - 1), y2: cy(i), stroke: "#CDD2D8", "stroke-width": 9, "stroke-linecap": "round"}, c);
+    el("line", {x1: cx(i), y1: cy(0), x2: cx(i), y2: cy(TAM - 1), stroke: "#CDD2D8", "stroke-width": 9, "stroke-linecap": "round"}, c);
+  }
+  for (let x = 0; x < TAM; x++) for (let y = 0; y < TAM; y++)
+    el("rect", {x: cx(x) - 13, y: cy(y) - 13, width: 26, height: 26, rx: 3, fill: "#B9BFC7", id: `cruce-${x}-${y}`}, c);
+  // robot
+  const rg = el("g", {class: "robot-g", id: "robot"}, $("#c-robot"));
+  const cuerpo = el("g", {filter: "url(#sombra-robot)"}, rg);
+  el("rect", {x: -30, y: -18, width: 9, height: 30, rx: 3, fill: "#1C1F24"}, cuerpo);   // ruedas
+  el("rect", {x: 21, y: -18, width: 9, height: 30, rx: 3, fill: "#1C1F24"}, cuerpo);
+  el("rect", {x: -23, y: -30, width: 46, height: 56, rx: 12, fill: "var(--robot)"}, cuerpo);
+  el("rect", {x: -15, y: -38, width: 30, height: 11, rx: 4, fill: "#2A2E34"}, cuerpo);   // ultrasonido
+  el("circle", {cx: -7.5, cy: -32.5, r: 4.2, fill: "#C9D1D9"}, cuerpo);
+  el("circle", {cx: 7.5, cy: -32.5, r: 4.2, fill: "#C9D1D9"}, cuerpo);
+  el("path", {d: "M0 -16 L10 2 L0 -3 L-10 2 Z", fill: "#fff"}, cuerpo);                  // flecha de rumbo
+}
+
+function hayPared(x, y, d) {
+  if (d === 0 && y === TAM - 1) return true;
+  if (d === 2 && y === 0) return true;
+  if (d === 1 && x === TAM - 1) return true;
+  if (d === 3 && x === 0) return true;
+  return (estado.paredes[x][y] & MASK[d]) !== 0;
+}
+
+function dibujarParedes(grupo, paredesFn, estilo) {
+  grupo.replaceChildren();
+  const G = 10;
+  for (let x = 0; x < TAM; x++) for (let y = 0; y < TAM; y++) {
+    // solo norte y este de cada casilla (+ sur y oeste del borde) para no duplicar
+    const x0 = M + x * CEL, y0 = M + (TAM - 1 - y) * CEL;
+    if (paredesFn(x, y, 0)) el("rect", {x: x0 - G/2, y: y0 - G/2, width: CEL + G, height: G, ...estilo}, grupo);
+    if (paredesFn(x, y, 1)) el("rect", {x: x0 + CEL - G/2, y: y0 - G/2, width: G, height: CEL + G, ...estilo}, grupo);
+    if (y === 0 && paredesFn(x, y, 2)) el("rect", {x: x0 - G/2, y: y0 + CEL - G/2, width: CEL + G, height: G, ...estilo}, grupo);
+    if (x === 0 && paredesFn(x, y, 3)) el("rect", {x: x0 - G/2, y: y0 - G/2, width: G, height: CEL + G, ...estilo}, grupo);
+  }
+}
+
+function polilinea(puntos) {
+  return puntos.map(([x, y], i) => `${i ? "L" : "M"}${cx(x)} ${cy(y)}`).join(" ");
+}
+
+function dibujar() {
+  if (!estado) return;
+  const vis = new Set(estado.visitadas.map(c => c.join(",")));
+  const desc = new Set(estado.descubiertas.map(c => c.join(",")));
+  const eligiendo = conexion && conexion.tipo === "robot" && puedeEmpezar();
+
+  for (let x = 0; x < TAM; x++) for (let y = 0; y < TAM; y++) {
+    const k = `${x},${y}`, r = $(`#c-${x}-${y}`);
+    r.setAttribute("fill", vis.has(k) ? "var(--explorada)" : desc.has(k) ? "url(#rayado)" : "transparent");
+    r.classList.toggle("elegible", !!eligiendo);
+    $(`#cruce-${x}-${y}`).setAttribute("fill", vis.has(k) ? "#24272C" : "#B9BFC7");
+  }
+
+  // paredes conocidas (los bordes siempre son pared)
+  dibujarParedes($("#c-paredes"), hayPared, {fill: "var(--cinta)", rx: 4});
+
+  // laberinto real (solo simulador)
+  const real = $("#c-real");
+  if (realVisible && paredesReales) {
+    dibujarParedes(real, (x, y, d) => {
+      const nx = x + DX[d], ny = y + DY[d];
+      if (nx < 0 || ny < 0 || nx >= TAM || ny >= TAM) return false;
+      return (paredesReales[x][y] & MASK[d]) !== 0;
+    }, {fill: "none", stroke: "#8A929C", "stroke-width": 2, "stroke-dasharray": "5 4", rx: 4});
+  } else real.replaceChildren();
+
+  // recorridos
+  const rec = $("#c-recorrido");
+  rec.replaceChildren();
+  if (estado.recorrido.length > 1)
+    el("path", {d: polilinea(estado.recorrido), fill: "none", stroke: "var(--robot)", "stroke-width": 7, "stroke-opacity": .55, "stroke-linecap": "round", "stroke-linejoin": "round"}, rec);
+  if (estado.regreso.length > 1)
+    el("path", {d: polilinea(estado.regreso), fill: "none", stroke: "var(--vuelta)", "stroke-width": 14, "stroke-opacity": .28, "stroke-linecap": "round", "stroke-linejoin": "round"}, rec);
+
+  // camino de vuelta calculado (se pinta una sola vez, con animación)
+  const cam = estado.camino_vuelta;
+  const firma = cam ? JSON.stringify(cam) : "";
+  if (firma !== caminoPintado) {
+    caminoPintado = firma;
+    const g = $("#c-camino");
+    g.replaceChildren();
+    if (cam && cam.length > 1) {
+      const d = polilinea(cam);
+      const p = el("path", {d, fill: "none", stroke: "var(--vuelta)", "stroke-width": 7, "stroke-linecap": "round", "stroke-linejoin": "round", class: "camino"}, g);
+      const L = p.getTotalLength();
+      p.style.strokeDasharray = L; p.style.strokeDashoffset = L;
+      const pts = el("path", {d, fill: "none", stroke: "#fff", "stroke-width": 2.2, "stroke-dasharray": "1.5 9", "stroke-linecap": "round", class: "camino-pts"}, g);
+      requestAnimationFrame(() => requestAnimationFrame(() => { p.style.strokeDashoffset = 0; pts.classList.add("ver"); }));
+    }
+  }
+
+  // marcas: inicio, meta y meta propuesta
+  const mk = $("#c-marcas");
+  mk.replaceChildren();
+  const ini = el("g", {}, mk);
+  el("rect", {x: cx(0) - 46, y: cy(0) + 24, width: 92, height: 24, rx: 12, fill: "#fff", stroke: "#C3CAD2"}, ini);
+  el("text", {x: cx(0), y: cy(0) + 41, "text-anchor": "middle", "font-size": 13, "font-weight": 700, fill: "#3D4550"}, ini).textContent = "Inicio";
+  const pendiente = estado.brazo.pregunta && estado.brazo.pregunta.meta ? estado.brazo.pregunta.meta : estado.meta_pendiente;
+  if (estado.meta) bandera(mk, estado.meta[0], estado.meta[1], false);
+  else if (pendiente && estado.hito !== "mision") bandera(mk, pendiente[0], pendiente[1], true);
+
+  // robot
+  const r = estado.robot;
+  const objetivo = r.o * 90;
+  let delta = ((objetivo - anguloRobot) % 360 + 540) % 360 - 180;
+  anguloRobot += delta;
+  $("#robot").style.transform = `translate(${cx(r.x)}px, ${cy(r.y)}px) rotate(${anguloRobot}deg)`;
+}
+
+function bandera(padre, x, y, propuesta) {
+  const g = el("g", {class: propuesta ? "meta-pend" : ""}, padre);
+  const bx = M + x * CEL + 18, by = M + (TAM - 1 - y) * CEL + 14;
+  el("rect", {x: bx, y: by, width: 3.5, height: 40, rx: 1.5, fill: "#3D4550"}, g);
+  el("path", {d: `M${bx + 3.5} ${by} h26 l-7 9 l7 9 h-26 Z`, fill: "var(--meta)", stroke: propuesta ? "#B07F00" : "none", "stroke-dasharray": propuesta ? "3 2" : ""}, g);
+}
+
+function onda(x, y) {
+  const c = el("circle", {cx: cx(x), cy: cy(y), r: 6, class: "onda"}, $("#c-ondas"));
+  setTimeout(() => c.remove(), 1100);
+}
+
+/* ------------------------------------------------------------- paneles */
+const ORDEN_HITOS = ["esperando", "mision", "meta", "regresando", "en_inicio"];
+function fmtTiempo(s) {
+  s = Math.max(0, Math.floor(s));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+function segundos() {
+  if (!estado) return 0;
+  return estado.segundos + (estado.cronometro_activo ? (Date.now() - recibidoEn) / 1000 : 0);
+}
+function puedeEmpezar() {
+  return estado && (estado.hito === "esperando" || estado.hito === "en_inicio")
+    && conexion && conexion.estado === "conectado";
+}
+
+function pintarPaneles() {
+  if (!estado) return;
+  const actual = ORDEN_HITOS.indexOf(estado.hito);
+  document.querySelectorAll("#hitos li").forEach((li, i) => {
+    li.classList.toggle("actual", i === actual);
+    li.classList.toggle("hecho", i < actual);
+  });
+  const m = estado.meta ? `(${estado.meta[0]},${estado.meta[1]})` : "desconocida";
+  const r = estado.robot;
+  $("#h1-sub").textContent = estado.hito === "esperando"
+    ? `El robot está en (${r.x},${r.y}) mirando al ${DIRS[r.o]}`
+    : estado.hito === "en_inicio" ? "Listo para otra misión; el mapa se conserva"
+    : `Señal recibida${estado.meta ? `: meta ${m}` : ""}`;
+  $("#h2-sub").textContent = estado.hito === "mision" ? `Meta ${m}; ahora en (${r.x},${r.y}) mirando al ${DIRS[r.o]}` : (actual > 1 ? `Meta ${m}` : "");
+  $("#h3-sub").textContent = estado.camino_vuelta ? `Camino de vuelta: ${estado.camino_vuelta.length - 1} casillas` : "";
+  const hechos = Math.max(0, estado.regreso.length - 1), total = estado.camino_vuelta ? estado.camino_vuelta.length - 1 : 0;
+  $("#h4-sub").textContent = estado.hito === "regresando" ? `${hechos} de ${total} casillas; ahora en (${r.x},${r.y})` : "";
+  $("#h5-sub").textContent = estado.hito === "en_inicio" ? `Misión completada en ${fmtTiempo(estado.segundos)}` : "";
+
+  $("#n-exploradas").innerHTML = `${estado.visitadas.length}<small>/25</small>`;
+  $("#n-descubiertas").textContent = estado.descubiertas.length;
+  $("#n-pasos").textContent = estado.pasos;
+  $("#n-tiempo").textContent = fmtTiempo(segundos());
+
+  // señal de inicio
+  const esRobot = conexion && conexion.tipo === "robot";
+  $("#inicio-brazo").hidden = esRobot;
+  $("#inicio-robot").hidden = !esRobot;
+  $("#rapidos").hidden = esRobot;
+  const b = estado.brazo || {};
+  $("#aviso-calibracion").hidden = !b.calibrando;
+  if (b.calibrando) $("#txt-calibracion").textContent = `El brazo está calibrando el sensor: coloca el objeto ${b.calibrando.toLowerCase()} delante y pulsa Enter.`;
+  const preg = b.pregunta;
+  $("#pregunta").hidden = !preg;
+  if (preg) {
+    $("#muestra").style.background = COLOR_HEX[preg.color] || "#ccc";
+    $("#txt-pregunta").innerHTML = preg.meta
+      ? `El brazo ha leído <b>${preg.color.toLowerCase()}</b>. La meta será <b>(${preg.meta[0]},${preg.meta[1]})</b>.`
+      : `El brazo no reconoce el color leído. Pulsa «Leer otra vez» o recalibra el sensor.`;
+  }
+  const enMision = ["mision", "meta", "regresando"].includes(estado.hito);
+  $("#p-tolva").classList.toggle("listo", ultimoComando === "TOLVA" || ultimoComando === "SOLTAR" || !!preg || enMision);
+  $("#p-soltar").classList.toggle("listo", ultimoComando === "SOLTAR" || !!preg || enMision);
+  $("#p-confirmar").classList.toggle("listo", enMision);
+  $("#sub-confirmar").textContent = enMision ? `Meta ${m} enviada al robot` : preg ? "Responde abajo" : "Aparece cuando el brazo lee el color";
+  $("#enviar-meta").disabled = !puedeEmpezar();
+}
+
+function pintarConexion() {
+  if (!conexion) return;
+  modoUI = conexion.tipo;
+  document.querySelectorAll(".segmentos button").forEach(b => b.setAttribute("aria-pressed", b.dataset.modo === modoUI));
+  $("#selector-puerto").style.display = modoUI === "simulador" ? "none" : "contents";
+  const led = $("#led");
+  led.className = "led " + (conexion.estado || "");
+  let txt = conexion.detalle || conexion.estado;
+  if (conexion.tipo === "simulador") txt = `Simulado; laberinto n.º ${conexion.semilla}`;
+  else if (conexion.estado === "conectado") txt = `${conexion.tipo === "brazo" ? "Brazo" : "Robot"} en ${conexion.puerto}, ${conexion.baudios} baudios`;
+  $("#txt-conexion").textContent = txt;
+  $("#herramientas-sim").hidden = conexion.tipo !== "simulador";
+  if (conexion.tipo === "simulador") {
+    $("#velocidad").value = conexion.velocidad;
+    $("#vel-txt").textContent = `${conexion.velocidad}×`;
+    $("#color-sim").value = conexion.color || "";
+  }
+}
+
+/* -------------------------------------------------------------- registro */
+const registro = $("#registro");
+function hora(t) { return new Date(t * 1000).toLocaleTimeString("es-ES", {hour12: false}); }
+function anotar(e) {
+  if (e.tipo === "vacio") return;
+  const vacio = registro.querySelector(".vacio-registro");
+  if (vacio) vacio.remove();
+  const abajo = registro.scrollHeight - registro.scrollTop - registro.clientHeight < 30;
+  const fila = document.createElement("div");
+  const ev = e.desc && e.dir === "rx";
+  fila.className = `e ${e.dir}${ev ? " ev" : ""}${e.tipo === "tablero_ascii" ? " ascii" : ""}`;
+  const glifo = e.dir === "rx" ? "‹" : e.dir === "tx" ? "›" : "•";
+  fila.innerHTML = `<span class="h"></span><span class="d"></span><span class="l"></span>`;
+  fila.children[0].textContent = hora(e.t);
+  fila.children[1].textContent = glifo;
+  fila.children[2].textContent = e.linea;
+  if (e.desc) {
+    const s = document.createElement("span"); s.className = "desc"; s.textContent = e.desc;
+    fila.children[2].appendChild(s);
+  }
+  registro.appendChild(fila);
+  while (registro.children.length > 500) registro.firstChild.remove();
+  if (abajo) registro.scrollTop = registro.scrollHeight;
+}
+
+/* ---------------------------------------------------------------- avisos */
+function avisar(texto, clase = "") {
+  const t = document.createElement("div");
+  t.className = "toast " + clase;
+  t.innerHTML = "<i></i><span></span>";
+  t.lastChild.textContent = texto;
+  $("#avisos").appendChild(t);
+  setTimeout(() => t.remove(), clase === "err" ? 6000 : 4200);
+}
+
+function novedades(lista, previo) {
+  for (const n of lista) {
+    if (n === "senal_inicio" && estado.meta) avisar(`Señal de inicio enviada al robot: meta (${estado.meta[0]},${estado.meta[1]})`);
+    if (n === "mision_sin_senal") avisar("El robot se ha movido sin que se viera la señal de inicio");
+    if (n === "casilla_explorada") onda(estado.robot.x, estado.robot.y);
+    if (n === "meta_alcanzada") avisar(estado.camino_vuelta
+      ? `Meta alcanzada. Vuelta al inicio: ${estado.camino_vuelta.length - 1} casillas`
+      : "Meta alcanzada", "meta");
+    if (n === "en_inicio") avisar(`El robot ha vuelto a (0,0) en ${fmtTiempo(estado.segundos)}`, "vuelta");
+  }
+}
+
+/* ------------------------------------------------------------------- red */
+async function api(url, cuerpo) {
+  try {
+    const r = await fetch(url, {method: cuerpo === undefined ? "GET" : "POST",
+      headers: {"Content-Type": "application/json"}, body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo)});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      let d = j.detail;
+      if (Array.isArray(d)) d = d.map(x => x.msg).join("; ");
+      throw new Error(d || `Error ${r.status}`);
+    }
+    return j;
+  } catch (e) { avisar(e.message, "err"); throw e; }
+}
+
+function enviar(texto) {
+  const t = (texto || "").trim().toUpperCase();
+  if (t === "TOLVA" || t === "SOLTAR") ultimoComando = t;
+  return api("/api/linea", {texto: texto || ""}).then(pintarPaneles).catch(() => {});
+}
+
+function elegirMeta(x, y) {
+  if (!(conexion && conexion.tipo === "robot") || !puedeEmpezar()) return;
+  $("#meta-x").value = x; $("#meta-y").value = y;
+  api("/api/inicio", {x, y}).catch(() => {});
+}
+
+let ws, reintento = 0;
+function conectarWS() {
+  ws = new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`);
+  ws.onopen = () => { reintento = 0; };
+  ws.onmessage = ev => {
+    const m = JSON.parse(ev.data);
+    const previo = estado;
+    estado = m.estado; conexion = m.conexion; recibidoEn = Date.now();
+    if (m.registro) {
+      registro.replaceChildren();
+      if (!m.registro.length) registro.innerHTML = '<div class="vacio-registro">Aquí aparece todo lo que entra y sale por el puerto.</div>';
+      m.registro.forEach(anotar);
+    }
+    (m.registro_nuevo || []).forEach(anotar);
+    if (m.novedades.includes("conexion") || m.novedades.includes("inicial")) {
+      pintarConexion();
+      if (conexion.tipo === "simulador") cargarReal(); else paredesReales = null;
+      if (conexion.tipo !== "simulador") ultimoComando = "";
+    }
+    if (m.novedades.includes("pregunta_color") || m.novedades.includes("senal_inicio")) ultimoComando = "";
+    dibujar(); pintarPaneles();
+    novedades(m.novedades, previo);
+  };
+  ws.onclose = () => {
+    $("#led").className = "led error";
+    $("#txt-conexion").textContent = "Sin conexión con el visor. ¿Sigue abierto app.py?";
+    setTimeout(conectarWS, Math.min(5000, 500 * 2 ** reintento++));
+  };
+}
+
+async function cargarReal() {
+  try { const j = await fetch("/api/sim/laberinto").then(r => r.ok ? r.json() : null); paredesReales = j ? j.paredes : null; dibujar(); } catch {}
+}
+
+async function cargarPuertos() {
+  const sel = $("#puerto");
+  const previo = sel.value || (conexion && conexion.puerto);
+  try {
+    const {puertos} = await api("/api/puertos");
+    sel.replaceChildren();
+    if (!puertos.length) { const o = new Option("No hay puertos", ""); sel.add(o); return; }
+    for (const p of puertos) {
+      const o = new Option(`${p.dispositivo}  ${p.descripcion !== p.dispositivo ? p.descripcion : ""}${p.bluetooth ? " (Bluetooth)" : ""}`, p.dispositivo);
+      sel.add(o);
+    }
+    if (previo) sel.value = previo;
+  } catch {}
+}
+
+/* ---------------------------------------------------------------- eventos */
+document.querySelectorAll(".segmentos button").forEach(b => b.addEventListener("click", async () => {
+  const modo = b.dataset.modo;
+  if (modo === "simulador") { await api("/api/conexion", {modo}).catch(() => {}); return; }
+  modoUI = modo;
+  document.querySelectorAll(".segmentos button").forEach(x => x.setAttribute("aria-pressed", x === b));
+  $("#selector-puerto").style.display = "contents";
+  $("#txt-conexion").textContent = modo === "brazo" ? "Elige el puerto USB del brazo y pulsa Conectar" : "Elige el puerto Bluetooth del robot y pulsa Conectar";
+  $("#led").className = "led";
+  cargarPuertos();
+}));
+$("#recargar-puertos").addEventListener("click", cargarPuertos);
+$("#conectar").addEventListener("click", () => {
+  const puerto = $("#puerto").value;
+  if (!puerto) { avisar("Elige un puerto. Si no aparece, conecta el cable o empareja el Bluetooth y pulsa ↻.", "err"); return; }
+  api("/api/conexion", {modo: modoUI, puerto}).catch(() => {});
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-enviar]");
+  if (b) enviar(b.dataset.enviar);
+});
+$("#form-enviar").addEventListener("submit", e => {
+  e.preventDefault();
+  enviar($("#linea").value);
+  $("#linea").value = "";
+});
+$("#enviar-meta").addEventListener("click", () => api("/api/inicio", {x: +$("#meta-x").value, y: +$("#meta-y").value}).catch(() => {}));
+$("#reiniciar-vista").addEventListener("click", () => { caminoPintado = "x"; api("/api/vista/reiniciar", {}).catch(() => {}); });
+$("#ver-ascii").addEventListener("change", e => registro.classList.toggle("sin-ascii", !e.target.checked));
+$("#ver-real").addEventListener("change", e => { realVisible = e.target.checked; dibujar(); });
+let tVel;
+$("#velocidad").addEventListener("input", e => {
+  $("#vel-txt").textContent = `${e.target.value}×`;
+  clearTimeout(tVel); tVel = setTimeout(() => api("/api/sim/velocidad", {factor: +e.target.value}).catch(() => {}), 150);
+});
+$("#color-sim").addEventListener("change", e => api("/api/sim/color", {color: e.target.value || null}).catch(() => {}));
+$("#nuevo-lab").addEventListener("click", () => { ultimoComando = ""; caminoPintado = "x"; api("/api/sim/nuevo", {}).catch(() => {}); });
+
+for (const id of ["#meta-x", "#meta-y"]) for (let i = 0; i < TAM; i++) $(id).add(new Option(i, i));
+$("#meta-x").value = 4; $("#meta-y").value = 4;
+
+setInterval(() => { if (estado && estado.cronometro_activo) $("#n-tiempo").textContent = fmtTiempo(segundos()); }, 500);
+
+dibujarFijo();
+conectarWS();
+})();
+</script>
+</body>
+</html>
